@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#1e293b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>釀酒酒精濃度換算工具 v2</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --primary: #f59e0b;
+    --primary-dark: #d97706;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft JhengHei", sans-serif; }
+  body {
+    margin: 0; padding: 0;
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  header {
+    background: var(--card);
+    padding: 14px 16px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 20;
+  }
+  header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 1px; color: var(--primary); }
+  
+  /* 5分頁雙排整齊導覽列（免左右滑動、單手好點） */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 51px; z-index: 15;
+  }
+  .tab-btn {
+    padding: 11px 4px;
+    background: none;
+    border: none;
+    border-right: 1px solid rgba(51, 65, 85, 0.5);
+    border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    color: var(--muted);
+    font-size: 0.88rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .tab-btn.active {
+    color: var(--primary);
+    background: rgba(245, 158, 11, 0.14);
+    box-shadow: inset 0 -3px 0 var(--primary);
+  }
+
+  .container { padding: 14px; max-width: 500px; margin: 0 auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .form-group { margin-bottom: 14px; }
+  label {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  input[type="number"], select {
+    width: 100%;
+    padding: 12px;
+    font-size: 1.15rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    outline: none;
+  }
+  input[type="number"]:focus, select:focus {
+    border-color: var(--primary);
+  }
+
+  .result-box {
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid var(--success);
+    border-radius: 10px;
+    padding: 16px;
+    text-align: center;
+    margin-top: 12px;
+  }
+  .result-title { font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
+  .result-value { font-size: 1.95rem; font-weight: bold; color: var(--success); }
+  .result-sub { font-size: 0.88rem; color: var(--text); margin-top: 6px; line-height: 1.55; }
+
+  .btn-clear {
+    width: 100%;
+    padding: 12px;
+    background: #334155;
+    color: var(--text);
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    margin-top: 10px;
+    cursor: pointer;
+  }
+  .note {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-top: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🍶 亞耕酒業換算工具</h1>
+  <h1>@版權所有 趙廠長</h2>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" onclick="switchTab('temp', this)">1. 溫度校正</button>
+  <button class="tab-btn" onclick="switchTab('dilute', this)">2. 加水降度</button>
+  <button class="tab-btn" onclick="switchTab('fortify', this)">3. 加酒升度</button>
+  <button class="tab-btn" onclick="switchTab('ferment', this)">4. 糖度/比重</button>
+  <button class="tab-btn" style="grid-column: span 2;" onclick="switchTab('water', this)">5. 冷熱水混合溫度</button>
+</div>
+
+<div class="container">
+
+  <!-- 功能 1：酒精度溫度校正（上限 60°C） -->
+  <div id="panel-temp" class="panel active">
+    <div class="card">
+      <div class="form-group">
+        <label>酒精計視讀數（% vol）</label>
+        <input type="number" id="t_abv" step="1" min="0" max="100" placeholder="例如：52" oninput="calcTemp()">
+      </div>
+      <div class="form-group">
+        <label>酒液實測溫度（°C，上限 60°C）</label>
+        <input type="number" id="t_deg" step="1" min="5" max="60" placeholder="例如：26" oninput="calcTemp()">
+      </div>
+      <div class="result-box">
+        <div class="result-title">20°C 標準酒精度</div>
+        <div class="result-value" id="t_res">-- %</div>
+        <div class="result-sub" id="t_diff">請輸入酒度與溫度</div>
+      </div>
+      <button class="btn-clear" onclick="clearInputs(['t_abv','t_deg'], calcTemp)">清除重填</button>
+      <div class="note">※ 依 20°C 標準酒精計換算表雙線性內插法計算，適用酒度 0%～100%、溫度 5°C～60°C。</div>
+    </div>
+  </div>
+
+  <!-- 功能 2：加水稀釋降度計算 -->
+  <div id="panel-dilute" class="panel">
+    <div class="card">
+      <div class="form-group">
+        <label>計算基準</label>
+        <select id="d_mode" onchange="calcDilute()">
+          <option value="vol">體積基準（公升 L / 毫升 ml）— 含體積收縮校正</option>
+          <option value="wt">重量基準（公斤 kg / 公克 g）— 精準配比</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>原酒酒精度（% vol）</label>
+        <input type="number" id="d_c1" step="1" min="0" max="100" placeholder="例如：65" oninput="calcDilute()">
+      </div>
+      <div class="form-group">
+        <label>目標酒精度（% vol）</label>
+        <input type="number" id="d_c2" step="1" min="0" max="100" placeholder="例如：40" oninput="calcDilute()">
+      </div>
+      <div class="form-group">
+        <label id="d_amt_label">原酒總體積（公升 L 或 毫升 ml）</label>
+        <input type="number" id="d_v1" step="1" min="0" placeholder="例如：100" oninput="calcDilute()">
+      </div>
+      <div class="result-box">
+        <div class="result-title">需加入純水量</div>
+        <div class="result-value" id="d_res">--</div>
+        <div class="result-sub" id="d_sub">請輸入原酒度、目標度與原酒量</div>
+      </div>
+      <button class="btn-clear" onclick="clearInputs(['d_c1','d_c2','d_v1'], calcDilute)">清除重填</button>
+      <div class="note">※ 體積稀釋已自動納入「酒精與水混合體積收縮率」（約 1%～3.5%），貼近實際酒廠調配酒度。</div>
+    </div>
+  </div>
+
+  <!-- 功能 3：加酒升度計算（新增） -->
+  <div id="panel-fortify" class="panel">
+    <div class="card">
+      <div class="form-group">
+        <label>計算基準</label>
+        <select id="u_mode" onchange="calcFortify()">
+          <option value="vol">體積基準（公升 L / 毫升 ml）— 含體積收縮校正</option>
+          <option value="wt">重量基準（公斤 kg / 公克 g）— 精準配比</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>原酒酒精度（% vol）</label>
+        <input type="number" id="u_c1" step="1" min="0" max="100" placeholder="例如：15" oninput="calcFortify()">
+      </div>
+      <div class="form-group">
+        <label id="u_amt_label">原酒總體積（公升 L 或 毫升 ml）</label>
+        <input type="number" id="u_v1" step="1" min="0" placeholder="例如：100" oninput="calcFortify()">
+      </div>
+      <div class="form-group">
+        <label>加入的高濃度酒／酒精濃度（% vol）</label>
+        <input type="number" id="u_ca" step="1" min="0" max="100" placeholder="例如：95 或 75" oninput="calcFortify()">
+      </div>
+      <div class="form-group">
+        <label>目標酒精度（% vol）</label>
+        <input type="number" id="u_c2" step="1" min="0" max="100" placeholder="例如：20" oninput="calcFortify()">
+      </div>
+      <div class="result-box">
+        <div class="result-title">需加入高濃度酒量</div>
+        <div class="result-value" id="u_res">--</div>
+        <div class="result-sub" id="u_sub">請輸入原酒度、原酒量、添加酒度與目標酒度</div>
+      </div>
+      <button class="btn-clear" onclick="clearInputs(['u_c1','u_v1','u_ca','u_c2'], calcFortify)">清除重填</button>
+      <div class="note">※ 適用於釀造酒加烈、低度酒勾兌高度原酒升度，體積模式已納入混合體積收縮率校正。</div>
+    </div>
+  </div>
+
+  <!-- 功能 4：發酵前後糖度／比重換算酒精度（標準 (OG - FG) * 131.25） -->
+  <div id="panel-ferment" class="panel">
+    <div class="card">
+      <div class="form-group">
+        <label>測量單位</label>
+        <select id="f_unit" onchange="updateFermentPlaceholders(); calcFerment()">
+          <option value="sg">比重 SG（公式：(OG - FG) × 131.25）</option>
+          <option value="brix">糖度 Brix / °Bx（自動換算比重並校正酒精折射）</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label id="f_og_label">發酵前初始比重（OG）</label>
+        <input type="number" id="f_og" step="0.001" placeholder="例如：1.085" oninput="calcFerment()">
+      </div>
+      <div class="form-group">
+        <label id="f_fg_label">發酵後最終比重（FG）</label>
+        <input type="number" id="f_fg" step="0.001" placeholder="例如：1.010" oninput="calcFerment()">
+      </div>
+      <div class="result-box">
+        <div class="result-title">預估生成酒精度（ABV）</div>
+        <div class="result-value" id="f_res">-- %</div>
+        <div class="result-sub" id="f_sub">請輸入發酵前後數值</div>
+      </div>
+      <button class="btn-clear" onclick="clearInputs(['f_og','f_fg'], calcFerment)">清除重填</button>
+      <div class="note">※ 比重模式採用標準釀酒線性公式：<b>(OG - FG) × 131.25</b>；糖度計模式則先轉換為比重後再套用同公式。</div>
+    </div>
+  </div>
+
+  <!-- 功能 5：冷熱水混合溫度與水量計算（新增） -->
+  <div id="panel-water" class="panel">
+    <div class="card">
+      <div class="form-group">
+        <label>計算模式</label>
+        <select id="w_mode" onchange="toggleWaterMode(); calcWater()">
+          <option value="mix">已知冷熱水量 → 算混合後溫度與總水量</option>
+          <option value="target">已知熱水量與目標溫度 → 算需加多少冷水</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>熱水溫度（°C）</label>
+        <input type="number" id="w_t1" step="1" placeholder="例如：98" oninput="calcWater()">
+      </div>
+      <div class="form-group">
+        <label>熱水量（公升 L）</label>
+        <input type="number" id="w_v1" step="1" min="0" placeholder="例如：1200" oninput="calcWater()">
+      </div>
+      <div class="form-group">
+        <label>冷水／自來水溫度（°C）</label>
+        <input type="number" id="w_t2" step="1" placeholder="例如：28" oninput="calcWater()">
+      </div>
+      <div class="form-group" id="w_v2_group">
+        <label>冷水量（公升 L）</label>
+        <input type="number" id="w_v2" step="1" min="0" placeholder="例如：500" oninput="calcWater()">
+      </div>
+      <div class="form-group" id="w_ttarget_group" style="display:none;">
+        <label>目標混合溫度（°C）</label>
+        <input type="number" id="w_tt" step="1" placeholder="例如：65" oninput="calcWater()">
+      </div>
+      <div class="result-box">
+        <div class="result-title" id="w_res_title">混合後水溫與總水量</div>
+        <div class="result-value" id="w_res">--</div>
+        <div class="result-sub" id="w_sub">請輸入冷熱水溫度與水量</div>
+      </div>
+      <button class="btn-clear" onclick="clearInputs(['w_t1','w_v1','w_t2','w_v2','w_tt'], calcWater)">清除重填</button>
+      <div class="note">※ 依熱平衡公式計算（未計入桶槽散熱損耗，現場大型不鏽鋼桶建議預留約 1°C～2°C 散熱空間）。</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// 分頁切換
+function switchTab(tabName, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('panel-' + tabName).classList.add('active');
+}
+
+function clearInputs(ids, callback) {
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  callback();
+}
+
+// ==========================================
+// 1. 酒精度溫度校正 (20°C 標準表雙線性內插，擴充至 60°C)
+// ==========================================
+// 溫度軸: 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60 (°C)
+const tempCols = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];
+// 酒度軸: 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 (% vol)
+const abvRows = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+// 20°C 真實酒度對照矩陣 (5°C ~ 60°C)
+const table20 = [
+  [0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0,  0.0],
+  [11.4, 11.1, 10.6, 10.0, 9.3,  8.5,  7.6,  6.7,  5.7,  4.7,  3.6,  2.5],
+  [24.2, 23.0, 21.6, 20.0, 18.4, 16.8, 15.2, 13.6, 12.0, 10.4, 8.8,  7.2],
+  [35.8, 34.0, 32.0, 30.0, 28.0, 26.0, 24.0, 22.0, 20.0, 18.0, 16.0, 14.0],
+  [45.8, 43.9, 42.0, 40.0, 38.0, 36.0, 34.0, 32.0, 30.0, 28.0, 26.0, 24.0],
+  [55.3, 53.6, 51.8, 50.0, 48.2, 46.3, 44.4, 42.5, 40.6, 38.7, 36.8, 34.9],
+  [64.8, 63.2, 61.6, 60.0, 58.3, 56.6, 54.9, 53.1, 51.3, 49.5, 47.7, 45.9],
+  [74.3, 72.9, 71.5, 70.0, 68.5, 66.9, 65.3, 63.7, 62.0, 60.3, 58.6, 56.9],
+  [83.7, 82.5, 81.3, 80.0, 78.7, 77.3, 75.9, 74.4, 72.9, 71.4, 69.8, 68.2],
+  [92.9, 92.0, 91.0, 90.0, 88.9, 87.8, 86.6, 85.4, 84.1, 82.8, 81.5, 80.1],
+  [100.0,100.0,100.0,100.0,99.5, 98.7, 97.9, 97.0, 96.1, 95.1, 94.1, 93.0]
+];
+
+function calcTemp() {
+  const abv = parseFloat(document.getElementById('t_abv').value);
+  const deg = parseFloat(document.getElementById('t_deg').value);
+  const resEl = document.getElementById('t_res');
+  const diffEl = document.getElementById('t_diff');
+
+  if (isNaN(abv) || isNaN(deg)) {
+    resEl.textContent = '-- %';
+    diffEl.textContent = '請輸入酒度與溫度';
+    return;
+  }
+  if (abv < 0 || abv > 100 || deg < 5 || deg > 60) {
+    resEl.textContent = '超出範圍';
+    diffEl.textContent = '請輸入酒度 0~100%、溫度 5~60°C';
+    return;
+  }
+
+  let r = Math.min(Math.floor(abv / 10), 9);
+  let c = Math.min(Math.max(Math.floor((deg - 5) / 5), 0), tempCols.length - 2);
+
+  const r0 = abvRows[r], r1 = abvRows[r + 1];
+  const c0 = tempCols[c], c1 = tempCols[c + 1];
+
+  const tr = (abv - r0) / (r1 - r0);
+  const tc = (deg - c0) / (c1 - c0);
+
+  const v00 = table20[r][c];
+  const v01 = table20[r][c + 1];
+  const v10 = table20[r + 1][c];
+  const v11 = table20[r + 1][c + 1];
+
+  const trueAbv = (1 - tr) * ((1 - tc) * v00 + tc * v01) + tr * ((1 - tc) * v10 + tc * v11);
+  const clamped = Math.min(100, Math.max(0, trueAbv));
+  const delta = clamped - abv;
+  const sign = delta >= 0 ? '+' : '';
+
+  resEl.textContent = clamped.toFixed(1) + ' %';
+  diffEl.textContent = `溫度修正量：${sign}${delta.toFixed(1)}%（實測 ${deg}°C）`;
+}
+
+// ==========================================
+// 20°C 乙醇-水密度對照表（供降度與升度共用）
+// ==========================================
+const densityTable = [
+  [0, 0.9982], [10, 0.9847], [20, 0.9736], [30, 0.9622], [40, 0.9480],
+  [50, 0.9301], [60, 0.9091], [70, 0.8856], [80, 0.8593], [90, 0.8292], [100, 0.7893]
+];
+
+function getDensity(abv) {
+  if (abv <= 0) return 0.9982;
+  if (abv >= 100) return 0.7893;
+  const idx = Math.floor(abv / 10);
+  const [a0, d0] = densityTable[idx];
+  const [a1, d1] = densityTable[idx + 1];
+  return d0 + (d1 - d0) * ((abv - a0) / (a1 - a0));
+}
+
+function abvToWtFraction(abv) {
+  const rhoEthanol = 0.7893;
+  const rho = getDensity(abv);
+  return (abv * rhoEthanol) / (100 * rho);
+}
+
+// ==========================================
+// 2. 加水稀釋降度計算
+// ==========================================
+function calcDilute() {
+  const mode = document.getElementById('d_mode').value;
+  const c1 = parseFloat(document.getElementById('d_c1').value);
+  const c2 = parseFloat(document.getElementById('d_c2').value);
+  const v1 = parseFloat(document.getElementById('d_v1').value);
+
+  document.getElementById('d_amt_label').textContent =
+    mode === 'vol' ? '原酒總體積（公升 L 或 毫升 ml）' : '原酒總重量（公斤 kg 或 公克 g）';
+
+  const resEl = document.getElementById('d_res');
+  const subEl = document.getElementById('d_sub');
+
+  if (isNaN(c1) || isNaN(c2) || isNaN(v1)) {
+    resEl.textContent = '--';
+    subEl.textContent = '請輸入原酒度、目標度與原酒量';
+    return;
+  }
+  if (c2 >= c1 || c2 <= 0 || c1 > 100 || v1 <= 0) {
+    resEl.textContent = '數值不合理';
+    subEl.textContent = '目標酒度必須小於原酒度，且大於 0';
+    return;
+  }
+
+  const rhoWater = 0.9982;
+  const w1 = abvToWtFraction(c1);
+  const w2 = abvToWtFraction(c2);
+
+  if (mode === 'vol') {
+    const rho1 = getDensity(c1);
+    const rho2 = getDensity(c2);
+    const m1 = v1 * rho1;
+    const mw = m1 * (w1 / w2 - 1);
+    const vw = mw / rhoWater;
+    const vFinal = (m1 + mw) / rho2;
+    const shrink = (v1 + vw) - vFinal;
+
+    resEl.textContent = `+ ${vw.toFixed(2)} 單位`;
+    subEl.innerHTML = `稀釋後總體積約 <b>${vFinal.toFixed(2)}</b>（含體積收縮約 ${shrink.toFixed(2)}）`;
+  } else {
+    const mw = v1 * (w1 / w2 - 1);
+    const mFinal = v1 + mw;
+    resEl.textContent = `+ ${mw.toFixed(2)} 單位`;
+    subEl.innerHTML = `稀釋後總重量為 <b>${mFinal.toFixed(2)}</b>`;
+  }
+}
+
+// ==========================================
+// 3. 加酒升度計算（新增）
+// ==========================================
+function calcFortify() {
+  const mode = document.getElementById('u_mode').value;
+  const c1 = parseFloat(document.getElementById('u_c1').value);
+  const v1 = parseFloat(document.getElementById('u_v1').value);
+  const ca = parseFloat(document.getElementById('u_ca').value);
+  const c2 = parseFloat(document.getElementById('u_c2').value);
+
+  document.getElementById('u_amt_label').textContent =
+    mode === 'vol' ? '原酒總體積（公升 L 或 毫升 ml）' : '原酒總重量（公斤 kg 或 公克 g）';
+
+  const resEl = document.getElementById('u_res');
+  const subEl = document.getElementById('u_sub');
+
+  if (isNaN(c1) || isNaN(v1) || isNaN(ca) || isNaN(c2)) {
+    resEl.textContent = '--';
+    subEl.textContent = '請輸入原酒度、原酒量、添加酒度與目標酒度';
+    return;
+  }
+  if (c1 < 0 || c1 >= c2 || c2 >= ca || ca > 100 || v1 <= 0) {
+    resEl.textContent = '數值不合理';
+    subEl.textContent = '必須符合：原酒度 < 目標酒度 < 添加酒度（≤100%）';
+    return;
+  }
+
+  const w1 = abvToWtFraction(c1);
+  const wa = abvToWtFraction(ca);
+  const w2 = abvToWtFraction(c2);
+
+  if (mode === 'vol') {
+    const rho1 = getDensity(c1);
+    const rhoA = getDensity(ca);
+    const rho2 = getDensity(c2);
+
+    const m1 = v1 * rho1;
+    // 質量守恆：m1 * w1 + ma * wa = (m1 + ma) * w2  => ma = m1 * (w2 - w1) / (wa - w2)
+    const ma = m1 * (w2 - w1) / (wa - w2);
+    const va = ma / rhoA;
+    const vFinal = (m1 + ma) / rho2;
+    const shrink = (v1 + va) - vFinal;
+
+    resEl.textContent = `+ ${va.toFixed(2)} 公升 L 或 毫升 ml`;
+    subEl.innerHTML = `升度後總體積約 <b>${vFinal.toFixed(2)}</b>（含體積收縮約 ${shrink.toFixed(2)}）`;
+  } else {
+    const ma = v1 * (w2 - w1) / (wa - w2);
+    const mFinal = v1 + ma;
+    resEl.textContent = `+ ${ma.toFixed(2)} 公升 L 或 毫升 ml`;
+    subEl.innerHTML = `升度後總重量為 <b>${mFinal.toFixed(2)}</b>`;
+  }
+}
+
+// ==========================================
+// 4. 發酵前後糖度 / 比重換算酒精度 ((OG - FG) * 131.25)
+// ==========================================
+function updateFermentPlaceholders() {
+  const unit = document.getElementById('f_unit').value;
+  const ogInput = document.getElementById('f_og');
+  const fgInput = document.getElementById('f_fg');
+  if (unit === 'sg') {
+    document.getElementById('f_og_label').textContent = '發酵前初始比重（OG）';
+    document.getElementById('f_fg_label').textContent = '發酵後最終比重（FG）';
+    ogInput.step = '0.001'; ogInput.placeholder = '例如：1.085';
+    fgInput.step = '0.001'; fgInput.placeholder = '例如：1.010';
+  } else {
+    document.getElementById('f_og_label').textContent = '發酵前初始糖度（Brix）';
+    document.getElementById('f_fg_label').textContent = '發酵後糖度計讀數（Brix）';
+    ogInput.step = '1'; ogInput.placeholder = '例如：21';
+    fgInput.step = '1'; fgInput.placeholder = '例如：7';
+  }
+}
+
+function brixToSG(brix) {
+  return 1 + (brix / (258.6 - ((brix / 258.2) * 227.1)));
+}
+
+function calcFerment() {
+  const unit = document.getElementById('f_unit').value;
+  const ogVal = parseFloat(document.getElementById('f_og').value);
+  const fgVal = parseFloat(document.getElementById('f_fg').value);
+  const resEl = document.getElementById('f_res');
+  const subEl = document.getElementById('f_sub');
+
+  if (isNaN(ogVal) || isNaN(fgVal)) {
+    resEl.textContent = '-- %';
+    subEl.textContent = '請輸入發酵前後數值';
+    return;
+  }
+
+  let og, fg, trueFgNote = '';
+  if (unit === 'sg') {
+    og = ogVal;
+    fg = fgVal;
+  } else {
+    og = brixToSG(ogVal);
+    fg = 1.0000 - 0.0044993 * ogVal + 0.011774 * fgVal + 0.00027581 * Math.pow(ogVal, 2)
+         - 0.0012717 * Math.pow(fgVal, 2) - 0.00000728 * Math.pow(ogVal, 3) + 0.000063293 * Math.pow(fgVal, 3);
+    trueFgNote = `<br>初始比重 OG ≈ ${og.toFixed(3)} ｜ 校正後終比重 FG ≈ ${fg.toFixed(3)}`;
+  }
+
+  if (og <= fg || og < 1.0) {
+    resEl.textContent = '數值不合理';
+    subEl.textContent = '發酵前糖度／比重必須大於發酵後';
+    return;
+  }
+
+  // 採用指定標準線性公式：(OG - FG) * 131.25
+  const abv = (og - fg) * 131.25;
+  const att = ((og - fg) / (og - 1)) * 100;
+
+  resEl.textContent = abv.toFixed(2) + ' %';
+  subEl.innerHTML = `表觀發酵度：${att.toFixed(1)}%${trueFgNote}`;
+}
+
+// ==========================================
+// 5. 冷熱水混合溫度與水量計算（新增）
+// ==========================================
+function toggleWaterMode() {
+  const mode = document.getElementById('w_mode').value;
+  document.getElementById('w_v2_group').style.display = mode === 'mix' ? 'block' : 'none';
+  document.getElementById('w_ttarget_group').style.display = mode === 'target' ? 'block' : 'none';
+  document.getElementById('w_res_title').textContent =
+    mode === 'mix' ? '混合後水溫與總水量' : '需加入冷水量與總水量';
+}
+
+function calcWater() {
+  const mode = document.getElementById('w_mode').value;
+  const t1 = parseFloat(document.getElementById('w_t1').value);
+  const v1 = parseFloat(document.getElementById('w_v1').value);
+  const t2 = parseFloat(document.getElementById('w_t2').value);
+  const resEl = document.getElementById('w_res');
+  const subEl = document.getElementById('w_sub');
+
+  if (mode === 'mix') {
+    const v2 = parseFloat(document.getElementById('w_v2').value);
+    if (isNaN(t1) || isNaN(v1) || isNaN(t2) || isNaN(v2)) {
+      resEl.textContent = '--';
+      subEl.textContent = '請輸入冷熱水溫度與水量';
+      return;
+    }
+    if (v1 < 0 || v2 < 0 || (v1 + v2) <= 0) {
+      resEl.textContent = '數值不合理';
+      subEl.textContent = '水量必須大於 0';
+      return;
+    }
+    const totalVol = v1 + v2;
+    const tMix = (t1 * v1 + t2 * v2) / totalVol;
+    resEl.textContent = `${tMix.toFixed(1)} °C`;
+    subEl.innerHTML = `混合後總水量：<b>${totalVol.toFixed(1)} 公升 (L)</b>`;
+  } else {
+    const tt = parseFloat(document.getElementById('w_tt').value);
+    if (isNaN(t1) || isNaN(v1) || isNaN(t2) || isNaN(tt)) {
+      resEl.textContent = '--';
+      subEl.textContent = '請輸入熱水溫度/水量、冷水溫度與目標水溫';
+      return;
+    }
+    if (v1 <= 0 || tt <= t2 || tt >= t1) {
+      resEl.textContent = '數值不合理';
+      subEl.textContent = '目標溫度必須介於冷水溫度與熱水溫度之間';
+      return;
+    }
+    // 熱平衡：v1 * (t1 - tt) = v2 * (tt - t2)
+    const v2 = v1 * (t1 - tt) / (tt - t2);
+    const totalVol = v1 + v2;
+    resEl.textContent = `+ ${v2.toFixed(1)} L 冷水`;
+    subEl.innerHTML = `混合後達到 <b>${tt.toFixed(1)} °C</b>，總水量為 <b>${totalVol.toFixed(1)} 公升 (L)</b>`;
+  }
+}
+
+// 註冊離線 Service Worker (v2)
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const swCode = `
+    const CACHE_NAME = 'brew-calc-v2';
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll([location.href])));
+    });
+    self.addEventListener('fetch', e => {
+      e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+    });
+  `;
+  const blob = new Blob([swCode], { type: 'application/javascript' });
+  navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(() => {});
+}
+</script>
+</body>
+</html>
